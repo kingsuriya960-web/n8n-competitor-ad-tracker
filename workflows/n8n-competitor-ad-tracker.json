@@ -1,0 +1,585 @@
+{
+  "name": "Competitor Price & Ad Tracker",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 24
+            }
+          ]
+        }
+      },
+      "id": "870c2029-4235-41b7-a6a0-8b6058895526",
+      "name": "Daily Trigger (7AM)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -2480,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1smVAM8pIXUNoWUHOPU2gVjl2cl6zYvWBu3h-tMI8Akk",
+          "mode": "list",
+          "cachedResultName": "get competitor list",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1smVAM8pIXUNoWUHOPU2gVjl2cl6zYvWBu3h-tMI8Akk/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 751582638,
+          "mode": "list",
+          "cachedResultName": "get competitor list",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1smVAM8pIXUNoWUHOPU2gVjl2cl6zYvWBu3h-tMI8Akk/edit#gid=751582638"
+        },
+        "options": {}
+      },
+      "id": "bab92613-c9ec-44bd-bfc2-dd8c5edfd2da",
+      "name": "Get Competitor List",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -2272,
+        352
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "j6QiInNP38p8XxMh",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "data",
+        "options": {}
+      },
+      "id": "466371c1-0bb8-473e-8477-2a4719a8664d",
+      "name": "Loop Each Competitor",
+      "type": "n8n-nodes-base.itemLists",
+      "typeVersion": 3,
+      "position": [
+        -2048,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.firecrawl.dev/v1/scrape",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "url",
+              "value": "={{ $json.website_url }}"
+            },
+            {
+              "name": "formats",
+              "value": "markdown"
+            },
+            {
+              "name": "onlyMainContent",
+              "value": "true"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "247f138f-0022-456f-998c-6f9b029c0083",
+      "name": "Scrape Competitor Site",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1824,
+        224
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ZGKt33b9k1MgbG0c",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://graph.facebook.com/v19.0/ads_archive",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "search_terms",
+              "value": "={{ $json.brand_name }}"
+            },
+            {
+              "name": "ad_reached_countries",
+              "value": "['US']"
+            },
+            {
+              "name": "ad_active_status",
+              "value": "ACTIVE"
+            },
+            {
+              "name": "fields",
+              "value": "ad_creative_bodies,ad_delivery_start_time,page_name,ad_snapshot_url"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d4c46a6b-5154-44db-9c13-c5db71969152",
+      "name": "Fetch Meta Ad Library Data",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1824,
+        448
+      ],
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "Mle9qzWpmPqzySd1",
+          "name": "Query Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "id": "4ff70080-feee-4b0f-bfe2-e4cd702e75df",
+      "name": "Merge Site + Ad Data",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        -1584,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        }
+      },
+      "id": "53faee9c-0a05-4968-97fa-1024a815f9db",
+      "name": "Get Yesterday's Snapshot",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -1360,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Compare today's scrape vs yesterday's snapshot\n// Detect price changes, new products, new ad copy\nconst today = $input.first().json;\nconst yesterday = $input.last().json || {};\n\nconst changes = [];\n\nif (today.price_text !== yesterday.price_text) {\n  changes.push({\n    type: 'price_change',\n    competitor: today.brand_name,\n    old_value: yesterday.price_text || 'N/A',\n    new_value: today.price_text\n  });\n}\n\nif (today.product_list && yesterday.product_list) {\n  const oldProducts = new Set((yesterday.product_list || '').split(','));\n  const newProducts = (today.product_list || '').split(',').filter(p => !oldProducts.has(p));\n  if (newProducts.length > 0) {\n    changes.push({\n      type: 'new_product',\n      competitor: today.brand_name,\n      products: newProducts\n    });\n  }\n}\n\nif (today.ad_creative_bodies !== yesterday.ad_creative_bodies) {\n  changes.push({\n    type: 'new_ad',\n    competitor: today.brand_name,\n    ad_copy: today.ad_creative_bodies\n  });\n}\n\nreturn [{\n  json: {\n    competitor_id: today.competitor_id,\n    competitor_name: today.brand_name,\n    has_changes: changes.length > 0,\n    changes: changes,\n    raw_snapshot: today\n  }\n}];"
+      },
+      "id": "3a834794-06c7-4cde-b686-e6994e7862c2",
+      "name": "Detect Changes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1136,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.has_changes }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4cf5f00c-69ce-4e78-9770-502e52bac4ca",
+      "name": "Only Keep Changed Competitors",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        -912,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "id": "9caef0ca-4bf8-4eb8-8b02-2f25736cf19b",
+      "name": "Aggregate All Changes",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        -704,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "={{ $credentials.geminiApiKey }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [{\n    \"parts\": [{\n      \"text\": \"You are a competitive intelligence analyst. Based on this raw JSON of competitor changes detected today, write a clean, client-ready summary. For each competitor, explain WHAT changed and WHY it likely matters strategically (e.g. price drop = clearance or new promo push, new product = expanding catalog, new ad = testing a new offer or audience). Keep it concise, use plain business language, group by competitor, and end with one 'Recommended Action' bullet for the client. Data: \" + JSON.stringify($json)\n    }]\n  }]\n}",
+        "options": {}
+      },
+      "id": "5806ab53-284e-4dac-969d-60ef8a08c183",
+      "name": "Summarize with Gemini",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -480,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract Gemini text response and build HTML for PDF conversion\nconst geminiText = $json.candidates[0].content.parts[0].text;\nconst dateStr = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });\n\nconst html = `\n<html>\n<head>\n<style>\nbody { font-family: Arial, sans-serif; padding: 40px; color: #1a1a1a; }\nh1 { color: #1a1a2e; border-bottom: 3px solid #4361ee; padding-bottom: 10px; }\n.date { color: #666; margin-bottom: 30px; }\n.content { white-space: pre-wrap; line-height: 1.6; font-size: 14px; }\n.footer { margin-top: 40px; font-size: 11px; color: #999; }\n</style>\n</head>\n<body>\n<h1>Competitor Intelligence Report</h1>\n<div class=\"date\">${dateStr}</div>\n<div class=\"content\">${geminiText}</div>\n<div class=\"footer\">Generated automatically. Tracking 5 competitors daily.</div>\n</body>\n</html>`;\n\nreturn [{ json: { html_content: html, report_date: dateStr } }];"
+      },
+      "id": "ed9bcd75-7722-4907-9119-1956f1f04852",
+      "name": "Build HTML Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -256,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.pdfshift.io/v3/convert/pdf",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"source\": $json.html_content,\n  \"landscape\": false,\n  \"use_print\": false\n}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "dc211974-29b7-4643-8bba-be699a40ce96",
+      "name": "Convert HTML to PDF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -32,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "LastSnapshot",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "matchingColumns": [
+            "competitor_id"
+          ]
+        },
+        "options": {}
+      },
+      "id": "642c80aa-437f-413e-a9e7-9275ab3725db",
+      "name": "Save Today's Snapshot for Tomorrow",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        320,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "options": {}
+      },
+      "id": "28c7b0ec-a929-4bde-a556-62f7650fe94c",
+      "name": "Send PDF to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        176,
+        112
+      ],
+      "webhookId": "33d441b0-56ec-4ac4-847d-fa13e3c07466"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v19.0/YOUR_WHATSAPP_PHONE_NUMBER_ID/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"messaging_product\": \"whatsapp\",\n  \"to\": \"CLIENT_WHATSAPP_NUMBER\",\n  \"type\": \"document\",\n  \"document\": {\n    \"link\": $json.pdf_public_url,\n    \"caption\": \"Daily Competitor Intelligence Report\"\n  }\n}",
+        "options": {}
+      },
+      "id": "04986080-4de5-4261-baf4-6307bbcb1b4a",
+      "name": "Send PDF to WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        144,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Aggregate All Changes').isEmpty() }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1139fffd-1880-497d-9910-f063bdf3c7fb",
+      "name": "If No Changes Detected",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        -704,
+        576
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Daily Trigger (7AM)": {
+      "main": [
+        [
+          {
+            "node": "Get Competitor List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Competitor List": {
+      "main": [
+        [
+          {
+            "node": "Loop Each Competitor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Each Competitor": {
+      "main": [
+        [
+          {
+            "node": "Scrape Competitor Site",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch Meta Ad Library Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scrape Competitor Site": {
+      "main": [
+        [
+          {
+            "node": "Merge Site + Ad Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Meta Ad Library Data": {
+      "main": [
+        [
+          {
+            "node": "Merge Site + Ad Data",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Site + Ad Data": {
+      "main": [
+        [
+          {
+            "node": "Get Yesterday's Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Yesterday's Snapshot": {
+      "main": [
+        [
+          {
+            "node": "Detect Changes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Changes": {
+      "main": [
+        [
+          {
+            "node": "Only Keep Changed Competitors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only Keep Changed Competitors": {
+      "main": [
+        [
+          {
+            "node": "Aggregate All Changes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate All Changes": {
+      "main": [
+        [
+          {
+            "node": "Summarize with Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize with Gemini": {
+      "main": [
+        [
+          {
+            "node": "Build HTML Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build HTML Report": {
+      "main": [
+        [
+          {
+            "node": "Convert HTML to PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert HTML to PDF": {
+      "main": [
+        [
+          {
+            "node": "Send PDF to Slack",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send PDF to WhatsApp",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Save Today's Snapshot for Tomorrow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "e5482ad0-e73b-4e3d-b748-4b63bfd6174b",
+  "meta": {
+    "instanceId": "6f23533475eee0f2e78323ff74b6c503520d59c094624455d28202c19d3e548a"
+  },
+  "nodeGroups": [],
+  "id": "agpw29xNb7WMFvJW",
+  "tags": []
+}
